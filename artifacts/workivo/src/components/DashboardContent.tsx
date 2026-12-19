@@ -1224,27 +1224,26 @@ const handleExportTailoredResume = () => {
           ? data.feedback
           : "";
 
-      /* -----------------------------------------------------
-         DATABASE UPDATE
+            /* -----------------------------------------------------
+         SAVE ATS RESULT TO RESUME_RESULTS
          ----------------------------------------------------- */
 
       const {
-        data: updatedResume,
-        error: updateError,
+        data: insertedResult,
+        error: insertError,
       } = await supabase
-        .from("resumes")
-        .update({
+        .from("resume_results")
+        .insert({
+          user_id: latestResume.user_id,
           ats_score: atsScore,
-          ai_feedback: feedback,
         })
-        .eq("id", latestResume.id)
         .select()
         .single();
 
-      if (updateError) {
+      if (insertError) {
         console.error(
-          "ATS DATABASE UPDATE ERROR:",
-          updateError
+          "ATS DATABASE INSERT ERROR:",
+          insertError
         );
 
         throw new Error(
@@ -1258,9 +1257,7 @@ const handleExportTailoredResume = () => {
 
       setLatestResume({
         ...latestResume,
-        ...updatedResume,
-        ats_score: atsScore,
-        ai_feedback: feedback,
+        ats_score: insertedResult.ats_score,
       });
 
       /* -----------------------------------------------------
