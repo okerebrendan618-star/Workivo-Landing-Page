@@ -326,6 +326,7 @@ const [isTrackerSaving, setIsTrackerSaving] =
 
     const [
       latestResumeResult,
+      latestATSResult,
       resumeCountResult,
       usageResult,
       subscriptionUsageResult,
@@ -335,6 +336,16 @@ const [isTrackerSaving, setIsTrackerSaving] =
       supabase
         .from("resumes")
         .select("*")
+        .eq("user_id", user.id)
+        .order("created_at", {
+          ascending: false,
+        })
+        .limit(1)
+        .maybeSingle(),
+            // Load the user's latest ATS scan result.
+      supabase
+        .from("resume_results")
+        .select("ats_score")
         .eq("user_id", user.id)
         .order("created_at", {
           ascending: false,
@@ -384,16 +395,31 @@ const [isTrackerSaving, setIsTrackerSaving] =
         .maybeSingle(),
     ]);
 
-    // RESTORE THE ORIGINAL UPLOADED RESUME.
+        // RESTORE THE ORIGINAL RESUME AND LATEST ATS SCORE.
 
     if (latestResumeResult.error) {
       console.error(
         "LATEST RESUME LOAD ERROR:",
         latestResumeResult.error
       );
-    } else {
+    } else if (latestATSResult.error) {
+      console.error(
+        "LATEST ATS RESULT LOAD ERROR:",
+        latestATSResult.error
+      );
+
       setLatestResume(
         latestResumeResult.data ?? null
+      );
+    } else {
+      setLatestResume(
+        latestResumeResult.data
+          ? {
+              ...latestResumeResult.data,
+              ats_score:
+                latestATSResult.data?.ats_score ?? null,
+            }
+          : null
       );
     }
 
