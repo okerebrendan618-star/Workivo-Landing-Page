@@ -3573,10 +3573,13 @@ const renderMatchingWorkspace = () => {
                             // Open immediately so the browser does not block
                             // the new tab while Workivo resolves the link.
                             const applyWindow = window.open(
-                              fallbackUrl,
-                              "_blank",
-                              "noopener,noreferrer"
-                            );
+                          "about:blank",
+                           "_blank"
+                        );
+                        
+                        if (applyWindow) {
+                           applyWindow.opener = null;
+                        }
 
                             if (!applyWindow) {
                               window.location.href = fallbackUrl;
