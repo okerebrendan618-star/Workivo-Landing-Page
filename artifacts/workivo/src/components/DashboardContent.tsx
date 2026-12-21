@@ -375,7 +375,7 @@ const [isTrackerSaving, setIsTrackerSaving] =
       supabase
         .from("subscription_usage")
         .select(
-          "tailored_resumes, period_start"
+          "tailored_resumes, job_matches, period_start"
         )
         .eq("user_id", user.id)
         .eq("period_start", periodStart)
@@ -467,7 +467,7 @@ const [isTrackerSaving, setIsTrackerSaving] =
 
       jobMatches:
         Number(
-          usageResult.data?.job_matches
+           subscriptionUsageResult.data?.job_matches
         ) || 0,
 
       trackedApplications:
