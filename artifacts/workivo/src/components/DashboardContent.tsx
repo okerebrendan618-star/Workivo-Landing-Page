@@ -59,6 +59,8 @@ export default function DashboardContent() {
 
   const [matchingJobs, setMatchingJobs] =
     useState<any[]>([]);
+  const [matchingHistory, setMatchingHistory] =
+  useState<any[]>([]);
 /* =========================================================
    JOB TRACKER STATE
    ========================================================= */
@@ -187,6 +189,8 @@ const [isTrackerSaving, setIsTrackerSaving] =
    */
   const [dashboardMenuOpen, setDashboardMenuOpen] =
     useState(false);
+  const [showUpgradeModal, setShowUpgradeModal] =
+  useState(false);
 
   const openWorkspace = (workspace: Workspace) => {
     setActiveWorkspace(workspace);
@@ -197,6 +201,9 @@ const [isTrackerSaving, setIsTrackerSaving] =
     setShowWorkspace(false);
     setActiveWorkspace("overview");
   };
+  const openUpgradeModal = () => {
+  setShowUpgradeModal(true);
+};
 
   const handleLogout = async () => {
     const { error } = await supabase.auth.signOut();
@@ -325,13 +332,14 @@ const [isTrackerSaving, setIsTrackerSaving] =
     ).padStart(2, "0")}-01`;
 
     const [
-      latestResumeResult,
-      latestATSResult,
-      resumeCountResult,
-      usageResult,
-      subscriptionUsageResult,
-      tailoredResult,
-    ] = await Promise.all([
+  latestResumeResult,
+  latestATSResult,
+  resumeCountResult,
+  usageResult,
+  subscriptionUsageResult,
+  tailoredResult,
+  jobMatchHistoryResult,
+] = await Promise.all([
       // 1. Load the user's latest ORIGINAL uploaded resume.
       supabase
         .from("resumes")
@@ -393,7 +401,36 @@ const [isTrackerSaving, setIsTrackerSaving] =
         })
         .limit(1)
         .maybeSingle(),
+      // 6. Load the user's saved Job Matching sessions.
+supabase
+  .from("job_match_history")
+  .select("id, jobs, total_jobs, created_at")
+  .eq("user_id", user.id)
+  .order("created_at", {
+    ascending: false,
+  })
+  .limit(20),
     ]);
+       // RESTORE SAVED JOB MATCHING HISTORY.
+
+if (jobMatchHistoryResult.error) {
+  console.error(
+    "JOB MATCH HISTORY LOAD ERROR:",
+    jobMatchHistoryResult.error
+  );
+} else {
+  const savedSessions =
+    jobMatchHistoryResult.data ?? [];
+
+  setMatchingHistory(savedSessions);
+
+  if (
+    savedSessions.length > 0 &&
+    Array.isArray(savedSessions[0].jobs)
+  ) {
+    setMatchingJobs(savedSessions[0].jobs);
+  }
+}
 
         // RESTORE THE ORIGINAL RESUME AND LATEST ATS SCORE.
 
@@ -1375,51 +1412,20 @@ const handleExportTailoredResume = () => {
      ========================================================= */
 
   const handleATSWorkspace = () => {
-    if (!latestResume) {
-      alert("Please upload a resume first.");
-      return;
-    }
-
-    openWorkspace("ats");
-  };
+  openWorkspace("ats");
+};
 
   const handleTailoredWorkspace = () => {
-    if (!canUseTailoredResume) {
-      alert(
-        "You have reached your free tailored resume limit."
-      );
-      return;
-    }
-
-    if (!latestResume) {
-      alert("Please upload a resume first.");
-      return;
-    }
-
-    openWorkspace("tailored");
-  };
+  openWorkspace("tailored");
+};
 
   const handleMatchingWorkspace = () => {
-    if (!canUseJobMatches) {
-      alert(
-        "You have reached your free job matching limit."
-      );
-      return;
-    }
-
-    openWorkspace("matching");
-  };
+  openWorkspace("matching");
+};
 
   const handleTrackerWorkspace = () => {
-    if (!canUseTracker) {
-      alert(
-        "You have reached your free application tracker limit."
-      );
-      return;
-    }
-
-    openWorkspace("tracker");
-  };
+  openWorkspace("tracker");
+};
 /* =========================================================
    JOB TRACKER PIPELINE
 
@@ -1919,6 +1925,19 @@ const handleAddTrackerApplication = async () => {
          ----------------------------------------------------- */
 
       setMatchingJobs(normalizedJobs);
+      if (data.history?.id) {
+  setMatchingHistory((previous) => [
+    {
+      id: data.history.id,
+      jobs: normalizedJobs,
+      total_jobs: normalizedJobs.length,
+      created_at: data.history.created_at,
+    },
+    ...previous.filter(
+      (session: any) => session.id !== data.history.id
+    ),
+  ].slice(0, 20));
+}
 
       setUsage((previousUsage) => ({
         ...previousUsage,
@@ -3055,6 +3074,49 @@ const renderMatchingWorkspace = () => {
           <X className="h-5 w-5" />
         </button>
       </div>
+      {/* ---------------------------------------------------
+   SAVED JOB MATCHING HISTORY
+   --------------------------------------------------- */}
+
+{matchingHistory.length > 0 && (
+  <div className="rounded-2xl border border-slate-200/80 bg-white/70 p-5 shadow-sm dark:border-slate-800 dark:bg-slate-900/65">
+    <div className="mb-4">
+      <h3 className="font-semibold text-slate-900 dark:text-white">
+        Previous searches
+      </h3>
+
+      <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
+        Reopen results from your previous Job Matching sessions.
+      </p>
+    </div>
+
+    <div className="flex flex-wrap gap-2">
+      {matchingHistory.map((session: any, index: number) => (
+        <button
+          key={session.id}
+          type="button"
+          onClick={() => {
+            if (Array.isArray(session.jobs)) {
+              setMatchingJobs(session.jobs);
+            }
+          }}
+          className="rounded-xl border border-slate-200 bg-white px-4 py-3 text-left text-sm transition hover:border-emerald-300 hover:bg-emerald-50 dark:border-slate-700 dark:bg-slate-800 dark:hover:border-emerald-500/40 dark:hover:bg-emerald-500/10"
+        >
+          <span className="block font-semibold text-slate-800 dark:text-slate-200">
+            Search {matchingHistory.length - index}
+          </span>
+
+          <span className="mt-1 block text-xs text-slate-500 dark:text-slate-400">
+            {session.total_jobs ?? session.jobs?.length ?? 0} jobs ·{" "}
+            {session.created_at
+              ? new Date(session.created_at).toLocaleDateString()
+              : "Saved search"}
+          </span>
+        </button>
+      ))}
+    </div>
+  </div>
+)}
 
       {/* ---------------------------------------------------
          SEARCH INTRO / ACTION
@@ -4119,7 +4181,17 @@ return (
            CLEAN SIDEBAR SPACE
            ------------------------------------------------- */}
 
-        <div className="flex-1" />
+        <div className="flex flex-1 flex-col justify-end p-4">
+  <button
+    type="button"
+    onClick={openUpgradeModal}
+    className="flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-violet-600 to-blue-600 px-4 py-3.5 text-sm font-bold text-white shadow-lg transition hover:-translate-y-0.5 hover:opacity-90"
+  >
+    <Sparkles className="h-4 w-4" />
+    Upgrade to Pro
+    <ArrowUpRight className="h-4 w-4" />
+  </button>
+</div>
 
         {/* -------------------------------------------------
            MENU + LOGOUT
@@ -4330,6 +4402,20 @@ return (
                   );
                 })}
               </nav>
+              <div className="px-4 pb-4">
+  <button
+    type="button"
+    onClick={() => {
+      setMobileMenuOpen(false);
+      openUpgradeModal();
+    }}
+    className="flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-violet-600 to-blue-600 px-4 py-3.5 text-sm font-bold text-white shadow-lg transition hover:opacity-90"
+  >
+    <Sparkles className="h-4 w-4" />
+    Upgrade to Pro
+    <ArrowUpRight className="h-4 w-4" />
+  </button>
+</div>
 
               <div className="border-t border-slate-200 p-4 dark:border-slate-800">
                 <button
@@ -4354,6 +4440,93 @@ return (
             {renderWorkspace()}
           </div>
         </main>
+        {/* -------------------------------------------------
+   WORKIVO PRO UPGRADE MODAL
+   ------------------------------------------------- */}
+
+{showUpgradeModal && (
+  <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm">
+    <div className="relative w-full max-w-md rounded-3xl border border-slate-200 bg-white p-6 shadow-2xl dark:border-slate-700 dark:bg-slate-900">
+
+      <button
+        type="button"
+        onClick={() => setShowUpgradeModal(false)}
+        className="absolute right-4 top-4 rounded-full p-2 text-slate-400 transition hover:bg-slate-100 hover:text-slate-700 dark:hover:bg-slate-800"
+      >
+        <X className="h-5 w-5" />
+      </button>
+
+      <div className="mb-5 flex h-14 w-14 items-center justify-center rounded-2xl bg-gradient-to-br from-violet-600 to-blue-600 text-white shadow-lg">
+        <Sparkles className="h-7 w-7" />
+      </div>
+
+      <div className="mb-2 text-xs font-bold uppercase tracking-[0.2em] text-violet-600">
+        Workivo Pro
+      </div>
+
+      <h2 className="mb-2 text-2xl font-bold text-slate-900 dark:text-white">
+        Unlock your full potential.
+      </h2>
+
+      <p className="mb-6 text-sm leading-6 text-slate-500 dark:text-slate-400">
+        Get more from your job search with unlimited access to Workivo's AI-powered career tools.
+      </p>
+
+      <div className="mb-6 rounded-2xl border border-violet-200 bg-violet-50 p-5 dark:border-violet-900 dark:bg-violet-950/30">
+        <div className="flex items-end gap-2">
+          <span className="text-4xl font-extrabold text-slate-900 dark:text-white">
+            $15
+          </span>
+          <span className="pb-1 text-sm text-slate-500 dark:text-slate-400">
+            / month
+          </span>
+        </div>
+
+        <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+          Workivo Pro monthly plan
+        </p>
+      </div>
+
+      <div className="mb-7 space-y-3">
+        {[
+          "Unlimited ATS resume scans",
+          "Unlimited AI-tailored resumes",
+          "More AI-powered job matches",
+          "Full job application tracking",
+          "Access to your career workspace",
+        ].map((feature) => (
+          <div
+            key={feature}
+            className="flex items-center gap-3 text-sm text-slate-700 dark:text-slate-300"
+          >
+            <CheckCircle2 className="h-5 w-5 shrink-0 text-emerald-500" />
+            {feature}
+          </div>
+        ))}
+      </div>
+
+      <button
+        type="button"
+        onClick={() =>
+          alert("Pro checkout will be available soon.")
+        }
+        className="w-full rounded-xl bg-gradient-to-r from-violet-600 to-blue-600 px-5 py-3.5 text-sm font-bold text-white shadow-lg transition hover:opacity-90"
+      >
+        Upgrade to Pro
+        <ArrowUpRight className="ml-2 inline h-4 w-4" />
+      </button>
+
+      <button
+        type="button"
+        onClick={() => setShowUpgradeModal(false)}
+        className="mt-3 w-full rounded-xl px-5 py-3 text-sm font-medium text-slate-500 transition hover:bg-slate-100 dark:text-slate-400 dark:hover:bg-slate-800"
+      >
+        Maybe later
+      </button>
+
+    </div>
+  </div>
+)}
 
         {/* -------------------------------------------------
            FLOATING WORKIVO BOT BUTTON + PANEL
